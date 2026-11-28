@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Scan Produit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #101418;
+    --bg-elevated: #171d24;
+    --card: #1c232c;
+    --border: #2a323d;
+    --text: #eef2f6;
+    --text-dim: #97a3b0;
+    --accent: #5ee6b8;
+    --accent-dim: #2f7a63;
+    --accent-ink: #06231a;
+    --warn: #f0b25a;
+    --error: #e8735f;
+    --mono: 'IBM Plex Mono', ui-monospace, monospace;
+    --display: 'Space Grotesk', ui-sans-serif, sans-serif;
+    --body: 'Inter', ui-sans-serif, sans-serif;
+    color-scheme: dark;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--body);
+    -webkit-font-smoothing: antialiased;
+    padding-inline: 16px;
+    padding-block: max(20px, env(safe-area-inset-top, 0px)) max(32px, env(safe-area-inset-bottom, 0px));
+  }
+  .wrap{ max-width: 560px; margin: 0 auto; }
+  header{
+    display:flex; align-items:center; gap:12px;
+    padding: 4px 0 20px;
+  }
+  .logo{
+    width:40px; height:40px; border-radius:10px;
+    background: linear-gradient(155deg, var(--accent), var(--accent-dim));
+    display:flex; align-items:center; justify-content:center;
+    flex-shrink:0;
+  }
+  .logo svg{ width:22px; height:22px; }
+  h1{
+    font-family: var(--display);
+    font-size: 1.35rem;
+    margin:0;
+    letter-spacing: -0.01em;
+  }
+  header p{
+    margin:0; font-size:0.8rem; color: var(--text-dim);
+  }
+
+  .tabs{ display:flex; gap:6px; margin-bottom:16px; background: var(--bg-elevated); padding:4px; border-radius:12px; border:1px solid var(--border); }
+  .tab{
+    flex:1; text-align:center; padding:9px 6px; border-radius:9px; font-size:0.82rem; font-weight:600;
+    color: var(--text-dim); cursor:pointer; user-select:none; transition: background .15s, color .15s;
+  }
+  .tab.active{ background: var(--card); color: var(--text); box-shadow: inset 0 0 0 1px var(--border); }
+
+  .panel{ display:none; }
+  .panel.active{ display:block; }
+
+  .scan-box{
+    position:relative; border-radius:16px; overflow:hidden; background:#000;
+    aspect-ratio: 4/3; border:1px solid var(--border);
+  }
+  video{ width:100%; height:100%; object-fit:cover; display:block; }
+  .scan-frame{
+    position:absolute; inset:18% 10%; border:2px solid var(--accent);
+    border-radius:12px; box-shadow: 0 0 0 999px rgba(0,0,0,.35);
+    pointer-events:none;
+  }
+  .scan-frame::before{
+    content:""; position:absolute; left:0; right:0; top:0; height:2px;
+    background: var(--accent); box-shadow: 0 0 8px var(--accent);
+    animation: sweep 2.1s ease-in-out infinite;
+  }
+  @keyframes sweep{
+    0%,100%{ top:2%; } 50%{ top:96%; }
+  }
+  .scan-placeholder{
+    position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:10px; color: var(--text-dim); font-size:0.85rem; text-align:center; padding: 0 24px;
+  }
+
+  .controls{ display:flex; gap:10px; margin-top:14px; }
+  button{
+    font-family: var(--body); font-weight:600; font-size:0.88rem;
+    border-radius:11px; border:1px solid var(--border); padding:12px 16px;
+    background: var(--card); color: var(--text); cursor:pointer;
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    transition: transform .08s ease, background .15s;
+  }
+  button:active{ transform: scale(0.98); }
+  button.primary{ background: var(--accent); color: var(--accent-ink); border-color: transparent; flex:1; }
+  button.ghost{ background:transparent; }
+  .file-btn{ position:relative; overflow:hidden; }
+  .file-btn input[type=file]{ position:absolute; inset:0; opacity:0; cursor:pointer; }
+
+  .manual-form{ display:flex; gap:8px; margin-top:4px; }
+  .manual-form input{
+    flex:1; background: var(--bg-elevated); border:1px solid var(--border); border-radius:11px;
+    padding:12px 14px; color: var(--text); font-family: var(--mono); font-size:0.95rem;
+    letter-spacing: 0.02em;
+  }
+  .manual-form input:focus{ outline:2px solid var(--accent); outline-offset:1px; }
+
+  .status-line{ margin-top:12px; font-size:0.82rem; color: var(--text-dim); min-height: 1.2em; }
+  .status-line.error{ color: var(--error); }
+  .status-line.warn{ color: var(--warn); }
+
+  .result-card{
+    margin-top:18px; background: var(--card); border:1px solid var(--border); border-radius:16px;
+    padding:16px; display:flex; gap:14px;
+  }
+  .result-card img{
+    width:84px; height:84px; object-fit:contain; border-radius:10px; background:#fff;
+    flex-shrink:0;
+  }
+  .result-card .ph-img{
+    width:84px; height:84px; border-radius:10px; background: var(--bg-elevated);
+    flex-shrink:0; display:flex; align-items:center; justify-content:center; color: var(--text-dim); font-size:1.6rem;
+  }
+  .result-info{ min-width:0; flex:1; }
+  .result-info .brand{ font-size:0.72rem; text-transform:uppercase; letter-spacing:0.06em; color: var(--accent); font-weight:600; }
+  .result-info h3{ font-family: var(--display); margin:2px 0 4px; font-size:1.05rem; line-height:1.25; }
+  .result-info .qty{ font-size:0.8rem; color: var(--text-dim); margin-bottom:8px; }
+  .badges{ display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+  .badge{
+    font-family: var(--mono); font-size:0.7rem; font-weight:600; padding:3px 8px; border-radius:6px;
+    background: var(--bg-elevated); border:1px solid var(--border); color: var(--text-dim);
+  }
+  .badge.grade-a, .badge.grade-b{ color: var(--accent); border-color: var(--accent-dim); }
+  .badge.grade-d, .badge.grade-e{ color: var(--error); border-color: #5a2f2a; }
+  .result-info .code{ font-family: var(--mono); font-size:0.75rem; color: var(--text-dim); }
+  details.ingredients{ margin-top:10px; font-size:0.82rem; color: var(--text-dim); }
+  details.ingredients summary{ cursor:pointer; color: var(--text); font-weight:500; }
+  details.ingredients p{ margin:6px 0 0; line-height:1.5; }
+
+  .not-found{
+    margin-top:18px; background: var(--card); border:1px dashed var(--border); border-radius:16px;
+    padding:18px; text-align:center; color: var(--text-dim); font-size:0.88rem;
+  }
+  .not-found .code{ font-family: var(--mono); color: var(--text); display:block; margin-top:6px; font-size:1rem; letter-spacing:0.03em; }
+
+  .history-list{ display:flex; flex-direction:column; gap:8px; margin-top:8px; }
+  .history-empty{ color: var(--text-dim); font-size:0.85rem; text-align:center; padding: 32px 0; }
+  .history-item{
+    display:flex; align-items:center; gap:12px; background: var(--card); border:1px solid var(--border);
+    border-radius:13px; padding:10px 12px; cursor:pointer;
+  }
+  .history-item img, .history-item .ph-img{ width:44px; height:44px; border-radius:8px; object-fit:contain; background:#fff; flex-shrink:0; }
+  .history-item .ph-img{ background: var(--bg-elevated); display:flex; align-items:center; justify-content:center; color: var(--text-dim); }
+  .history-item .hi-info{ min-width:0; flex:1; }
+  .history-item .hi-info .name{ font-size:0.88rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .history-item .hi-info .meta{ font-size:0.72rem; color: var(--text-dim); font-family: var(--mono); }
+  .history-item .clear-one{ background:none; border:none; color: var(--text-dim); padding:4px; font-size:1rem; }
+
+  .clear-all{ margin-top:14px; width:100%; }
+
+  footer{ margin-top:28px; text-align:center; font-size:0.72rem; color: var(--text-dim); }
+  footer a{ color: var(--text-dim); }
+
+  @media (min-width: 460px){
+    .manual-form{ flex-direction:row; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="logo">
+      <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M3 6V18M6 6V18M9 6V13M12 6V18M15 6V13M18 6V18M21 6V13" stroke="#06231a" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div>
+      <h1>Scan Produit</h1>
+      <p>Scanne un code-barres, retrouve la fiche produit</p>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="scan">Scanner</div>
+    <div class="tab" data-tab="history">Historique</div>
+  </div>
+
+  <section class="panel active" id="panel-scan">
+    <div class="scan-box" id="scanBox">
+      <video id="video" playsinline muted></video>
+      <div class="scan-frame" id="scanFrame" hidden></div>
+      <div class="scan-placeholder" id="scanPlaceholder">
+        <span>📷</span>
+        <span>Appuie sur « Démarrer la caméra » pour scanner un code-barres, ou importe une photo.</span>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="primary" id="btnToggleCam">Démarrer la caméra</button>
+      <button class="ghost file-btn">
+        Photo
+        <input type="file" accept="image/*" capture="environment" id="fileInput">
+      </button>
+    </div>
+
+    <form class="manual-form" id="manualForm">
+      <input type="text" inputmode="numeric" pattern="[0-9]*" placeholder="Ou saisis le code-barres (ex. 7610827006005)" id="manualInput">
+      <button class="ghost" type="submit">Rechercher</button>
+    </form>
+
+    <div class="status-line" id="statusLine"></div>
+
+    <div id="resultZone"></div>
+  </section>
+
+  <section class="panel" id="panel-history">
+    <div class="history-list" id="historyList"></div>
+    <button class="ghost clear-all" id="clearHistory" hidden>Vider l'historique</button>
+  </section>
+
+  <footer>
+    Données produits : Open Food Facts · UPCItemDB &middot; usage personnel
+  </footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script>
+(function(){
+  "use strict";
+
+  var HISTORY_KEY = "scanproduit_history_v1";
+  var codeReader = null;
+  var camActive = false;
+
+  var video = document.getElementById("video");
+  var scanFrame = document.getElementById("scanFrame");
+  var scanPlaceholder = document.getElementById("scanPlaceholder");
+  var btnToggleCam = document.getElementById("btnToggleCam");
+  var fileInput = document.getElementById("fileInput");
+  var manualForm = document.getElementById("manualForm");
+  var manualInput = document.getElementById("manualInput");
+  var statusLine = document.getElementById("statusLine");
+  var resultZone = document.getElementById("resultZone");
+  var historyList = document.getElementById("historyList");
+  var clearHistoryBtn = document.getElementById("clearHistory");
+
+  // ---------- tabs ----------
+  document.querySelectorAll(".tab").forEach(function(tab){
+    tab.addEventListener("click", function(){
+      document.querySelectorAll(".tab").forEach(function(t){ t.classList.remove("active"); });
+      document.querySelectorAll(".panel").forEach(function(p){ p.classList.remove("active"); });
+      tab.classList.add("active");
+      document.getElementById("panel-" + tab.dataset.tab).classList.add("active");
+      if (tab.dataset.tab === "history") renderHistory();
+    });
+  });
+
+  // ---------- status helper ----------
+  function setStatus(msg, kind){
+    statusLine.textContent = msg || "";
+    statusLine.className = "status-line" + (kind ? " " + kind : "");
+  }
+
+  // ---------- history ----------
+  function loadHistory(){
+    try{
+      var raw = localStorage.getItem(HISTORY_KEY);
+      return raw ? JSON.parse(raw) : [];
+    }catch(e){ return []; }
+  }
+  function saveHistory(list){
+    try{ localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 60))); }catch(e){}
+  }
+  function pushHistory(entry){
+    var list = loadHistory();
+    list = list.filter(function(e){ return e.code !== entry.code; });
+    list.unshift(entry);
+    saveHistory(list);
+  }
+  function renderHistory(){
+    var list = loadHistory();
+    historyList.innerHTML = "";
+    if (!list.length){
+      historyList.innerHTML = '<div class="history-empty">Aucun scan pour le moment.</div>';
+      clearHistoryBtn.hidden = true;
+      return;
+    }
+    clearHistoryBtn.hidden = false;
+    list.forEach(function(entry){
+      var item = document.createElement("div");
+      item.className = "history-item";
+      var img = entry.image
+        ? '<img src="' + entry.image + '" alt="">'
+        : '<div class="ph-img">📦</div>';
+      var date = new Date(entry.ts);
+      var dateStr = date.toLocaleDateString("fr-FR", { day:"2-digit", month:"2-digit" }) + " " + date.toLocaleTimeString("fr-FR", { hour:"2-digit", minute:"2-digit" });
+      item.innerHTML = img +
+        '<div class="hi-info"><div class="name">' + escapeHtml(entry.name || "Produit inconnu") + '</div>' +
+        '<div class="meta">' + entry.code + ' · ' + dateStr + '</div></div>';
+      item.addEventListener("click", function(){
+        document.querySelector('.tab[data-tab="scan"]').click();
+        if (entry.found){
+          renderProduct(entry.product, entry.code);
+        } else {
+          renderNotFound(entry.code);
+        }
+      });
+      historyList.appendChild(item);
+    });
+  }
+  clearHistoryBtn.addEventListener("click", function(){
+    saveHistory([]);
+    renderHistory();
+  });
+
+  function escapeHtml(str){
+    return String(str).replace(/[&<>"']/g, function(c){
+      return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c];
+    });
+  }
+
+  // ---------- camera ----------
+  function initReader(){
+    if (!codeReader){
+      var hints = new Map();
+      var formats = [
+        ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8,
+        ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E,
+        ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.CODE_39,
+        ZXing.BarcodeFormat.ITF, ZXing.BarcodeFormat.QR_CODE
+      ];
+      hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, formats);
+      codeReader = new ZXing.BrowserMultiFormatReader(hints);
+    }
+    return codeReader;
+  }
+
+  function startCamera(){
+    if (typeof ZXing === "undefined"){
+      setStatus("La librairie de scan n'a pas pu se charger (pas de connexion internet ?).", "error");
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      setStatus("La caméra n'est pas accessible dans ce navigateur. Utilise l'import de photo ou la saisie manuelle.", "error");
+      return;
+    }
+    var reader = initReader();
+    scanPlaceholder.hidden = true;
+    scanFrame.hidden = false;
+    setStatus("Recherche d'un code-barres…");
+    var constraints = { video: { facingMode: { ideal: "environment" } } };
+    reader.decodeFromConstraints(constraints, video, function(result, err){
+      if (result){
+        onCodeDetected(result.getText());
+      }
+      // NotFoundException fires continuously while scanning; ignore it silently.
+    }).then(function(){
+      camActive = true;
+      btnToggleCam.textContent = "Arrêter la caméra";
+    }).catch(function(err){
+      scanPlaceholder.hidden = false;
+      scanFrame.hidden = true;
+      setStatus("Impossible d'accéder à la caméra : " + (err && err.message ? err.message : err), "error");
+    });
+  }
+
+  function stopCamera(){
+    if (codeReader){ codeReader.reset(); }
+    camActive = false;
+    btnToggleCam.textContent = "Démarrer la caméra";
+    scanPlaceholder.hidden = false;
+    scanFrame.hidden = true;
+    setStatus("");
+  }
+
+  btnToggleCam.addEventListener("click", function(){
+    if (camActive) stopCamera(); else startCamera();
+  });
+
+  // ---------- photo import ----------
+  fileInput.addEventListener("change", function(e){
+    var file = e.target.files && e.target.files[0];
+    if (!file) return;
+    if (typeof ZXing === "undefined"){
+      setStatus("La librairie de scan n'a pas pu se charger (pas de connexion internet ?).", "error");
+      return;
+    }
+    setStatus("Lecture du code-barres sur la photo…");
+    var url = URL.createObjectURL(file);
+    var reader = initReader();
+    reader.decodeFromImageUrl(url)
+      .then(function(result){ onCodeDetected(result.getText()); })
+      .catch(function(){ setStatus("Aucun code-barres reconnu sur cette photo. Réessaie avec une image plus nette.", "warn"); })
+      .finally(function(){ URL.revokeObjectURL(url); fileInput.value = ""; });
+  });
+
+  // ---------- manual entry ----------
+  manualForm.addEventListener("submit", function(e){
+    e.preventDefault();
+    var code = manualInput.value.trim().replace(/\D/g, "");
+    if (!code){ setStatus("Saisis un code-barres valide.", "warn"); return; }
+    onCodeDetected(code);
+  });
+
+  var lastCode = null;
+  var lastCodeTime = 0;
+  function onCodeDetected(code){
+    var now = Date.now();
+    if (code === lastCode && (now - lastCodeTime) < 4000) return; // debounce repeats
+    lastCode = code; lastCodeTime = now;
+    if (camActive) stopCamera();
+    setStatus("Code détecté : " + code + " — recherche du produit…");
+    lookupProduct(code);
+  }
+
+  // ---------- product lookup ----------
+  function lookupProduct(code){
+    fetch("https://world.openfoodfacts.org/api/v2/product/" + encodeURIComponent(code) + ".json?fields=product_name,brands,quantity,image_front_small_url,image_small_url,nutriscore_grade,ecoscore_grade,nova_group,ingredients_text_fr,ingredients_text,categories")
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        if (data && data.status === 1 && data.product){
+          setStatus("Produit trouvé.", "");
+          renderProduct(data.product, code);
+          pushHistory({
+            code: code, ts: Date.now(), found: true,
+            name: data.product.product_name || data.product.brands,
+            image: data.product.image_front_small_url || data.product.image_small_url || null,
+            product: data.product
+          });
+        } else {
+          tryUpcFallback(code);
+        }
+      })
+      .catch(function(){ tryUpcFallback(code); });
+  }
+
+  function tryUpcFallback(code){
+    fetch("https://api.upcitemdb.com/prod/trial/lookup?upc=" + encodeURIComponent(code))
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        if (data && data.items && data.items.length){
+          var item = data.items[0];
+          var product = {
+            product_name: item.title,
+            brands: item.brand,
+            image_front_small_url: item.images && item.images[0],
+            categories: item.category
+          };
+          setStatus("Produit trouvé (UPCItemDB).", "");
+          renderProduct(product, code);
+          pushHistory({ code: code, ts: Date.now(), found: true, name: product.product_name, image: product.image_front_small_url, product: product });
+        } else {
+          setStatus("Produit introuvable dans les bases disponibles.", "warn");
+          renderNotFound(code);
+          pushHistory({ code: code, ts: Date.now(), found: false, name: null, image: null });
+        }
+      })
+      .catch(function(){
+        setStatus("Produit introuvable (pas de connexion aux bases de données).", "error");
+        renderNotFound(code);
+        pushHistory({ code: code, ts: Date.now(), found: false, name: null, image: null });
+      });
+  }
+
+  function gradeClass(grade){
+    if (!grade) return "";
+    return "grade-" + grade.toLowerCase();
+  }
+
+  function renderProduct(p, code){
+    var img = p.image_front_small_url || p.image_small_url;
+    var badges = "";
+    if (p.nutriscore_grade){
+      badges += '<span class="badge ' + gradeClass(p.nutriscore_grade) + '">Nutri-Score ' + p.nutriscore_grade.toUpperCase() + '</span>';
+    }
+    if (p.ecoscore_grade && p.ecoscore_grade !== "unknown" && p.ecoscore_grade !== "not-applicable"){
+      badges += '<span class="badge ' + gradeClass(p.ecoscore_grade) + '">Eco-Score ' + p.ecoscore_grade.toUpperCase() + '</span>';
+    }
+    if (p.nova_group){
+      badges += '<span class="badge">NOVA ' + p.nova_group + '</span>';
+    }
+    var ingredients = p.ingredients_text_fr || p.ingredients_text;
+    var ingredientsHtml = ingredients
+      ? '<details class="ingredients"><summary>Ingrédients</summary><p>' + escapeHtml(ingredients) + '</p></details>'
+      : (p.categories ? '<details class="ingredients"><summary>Catégories</summary><p>' + escapeHtml(p.categories) + '</p></details>' : "");
+
+    resultZone.innerHTML =
+      '<div class="result-card">' +
+        (img ? '<img src="' + img + '" alt="">' : '<div class="ph-img">📦</div>') +
+        '<div class="result-info">' +
+          (p.brands ? '<div class="brand">' + escapeHtml(p.brands) + '</div>' : '') +
+          '<h3>' + escapeHtml(p.product_name || "Produit sans nom") + '</h3>' +
+          (p.quantity ? '<div class="qty">' + escapeHtml(p.quantity) + '</div>' : '') +
+          '<div class="badges">' + badges + '</div>' +
+          '<div class="code">' + code + '</div>' +
+          ingredientsHtml +
+        '</div>' +
+      '</div>';
+  }
+
+  function renderNotFound(code){
+    resultZone.innerHTML =
+      '<div class="not-found">Aucune fiche produit trouvée pour ce code-barres.<span class="code">' + code + '</span></div>';
+  }
+
+  // ---------- init ----------
+  renderHistory();
+})();
+</script>
+</body>
+</html>
